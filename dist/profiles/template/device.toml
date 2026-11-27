@@ -1,0 +1,49 @@
+name = "PCIe Template"
+
+[pci]
+vendor_id = 0x1234
+device_id = 0x5678
+subsystem_vendor_id = 0x1234
+subsystem_id = 0x0040
+revision = 1
+base_class = 0xff
+subclass = 0
+programming_interface = 0
+command_mask = 0x0002
+pcie_offset = 0x50
+
+[[config]]
+offset = 0x40
+reset = 0x56435049
+
+[[config]]
+offset = 0x44
+reset = 0
+write_mask = 0xffffffff
+
+[[bars]]
+index = 0
+bits = 64
+size = 0x1000
+initial_address = 0
+
+[[bars.registers]]
+offset = 0x00
+reset = 0x56435049
+
+[[bars.registers]]
+offset = 0x04
+reset = 2
+
+[[bars.registers]]
+offset = 0x08
+reset = 0
+write_mask = 0xffffffff
+
+[mailbox]
+bar = 0
+submit = 0x0c
+status = 0x10
+transmit = 0x100
+echo = 0x800
+capacity = 0x400

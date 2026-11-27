@@ -1,0 +1,12 @@
+[package]
+name = "vpci-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "vpci"
+path = "src/main.rs"
+
+[dependencies]
+vpci-core.workspace = true

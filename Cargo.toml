@@ -1,0 +1,17 @@
+[workspace]
+members = ["crates/*"]
+default-members = ["crates/cli"]
+exclude = [
+    "crates/core/vendor/hcs-sys",
+    "crates/core/vendor/hdv",
+    "crates/core/vendor/hdv-sys",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+vpci-core = { path = "crates/core" }

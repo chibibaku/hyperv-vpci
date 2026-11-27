@@ -1,0 +1,192 @@
+//! HDV external-host and PCI callback ABI used by VirtualPCI.
+
+#![allow(non_camel_case_types, non_snake_case)]
+
+use core::ffi::c_void;
+
+// --- Windows base types (kept local so this crate has no windows-sys feature
+// surface; layouts match the Win32 ABI). ---
+pub type HRESULT = i32;
+pub type BOOL = i32;
+pub type PVOID = *mut c_void;
+pub type LPCWSTR = *const u16;
+
+/// `HCS_SYSTEM` from `ComputeDefs.h` — an opaque handle to a compute system.
+pub type HCS_SYSTEM = *mut c_void;
+/// Opaque HDV device-host handle (`typedef void* HDV_HOST`).
+pub type HDV_HOST = *mut c_void;
+/// Opaque HDV device handle (`typedef void* HDV_DEVICE`).
+pub type HDV_DEVICE = *mut c_void;
+
+pub const S_OK: HRESULT = 0;
+/// Standard COM error codes, returned from callbacks whose Rust body panicked or
+/// was handed bad arguments — so a failure crosses the FFI boundary as an HRESULT
+/// rather than unwinding into HDV.
+pub const E_POINTER: HRESULT = 0x8000_4003u32 as HRESULT;
+pub const E_FAIL: HRESULT = 0x8000_4005u32 as HRESULT;
+pub const E_NOINTERFACE: HRESULT = 0x8000_4002u32 as HRESULT;
+
+/// Win32 `GUID` (a.k.a. `IID`/`CLSID`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GUID {
+    pub Data1: u32,
+    pub Data2: u16,
+    pub Data3: u16,
+    pub Data4: [u8; 8],
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HDV_DEVICE_TYPE {
+    Undefined = 0,
+    Pci = 1,
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HDV_PCI_BAR_SELECTOR {
+    Bar0 = 0,
+    Bar1 = 1,
+    Bar2 = 2,
+    Bar3 = 3,
+    Bar4 = 4,
+    Bar5 = 5,
+}
+
+pub const HDV_PCI_BAR_COUNT: u32 = 6;
+
+/// PCI PnP identity returned to HDV from the `GetDetails` callback.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HDV_PCI_PNP_ID {
+    pub VendorID: u16,
+    pub DeviceID: u16,
+    pub RevisionID: u8,
+    pub ProgIf: u8,
+    pub SubClass: u8,
+    pub BaseClass: u8,
+    pub SubVendorID: u16,
+    pub SubSystemID: u16,
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HDV_PCI_INTERFACE_VERSION {
+    Invalid = 0,
+    Version1 = 1,
+}
+
+// --- PCI device callback vtable. HDV invokes these on its own threads. CALLBACK
+// is `__stdcall` on x86 and the single x64 convention; `extern "system"` selects
+// the right one on each target. ---
+pub type HDV_PCI_DEVICE_INITIALIZE = Option<unsafe extern "system" fn(ctx: PVOID) -> HRESULT>;
+pub type HDV_PCI_DEVICE_TEARDOWN = Option<unsafe extern "system" fn(ctx: PVOID)>;
+pub type HDV_PCI_DEVICE_SET_CONFIGURATION =
+    Option<unsafe extern "system" fn(ctx: PVOID, count: u32, values: *const LPCWSTR) -> HRESULT>;
+pub type HDV_PCI_DEVICE_GET_DETAILS = Option<
+    unsafe extern "system" fn(
+        ctx: PVOID,
+        pnpId: *mut HDV_PCI_PNP_ID,
+        probedBarsCount: u32,
+        probedBars: *mut u32,
+    ) -> HRESULT,
+>;
+pub type HDV_PCI_DEVICE_START = Option<unsafe extern "system" fn(ctx: PVOID) -> HRESULT>;
+pub type HDV_PCI_DEVICE_STOP = Option<unsafe extern "system" fn(ctx: PVOID)>;
+pub type HDV_PCI_READ_CONFIG_SPACE =
+    Option<unsafe extern "system" fn(ctx: PVOID, offset: u32, value: *mut u32) -> HRESULT>;
+pub type HDV_PCI_WRITE_CONFIG_SPACE =
+    Option<unsafe extern "system" fn(ctx: PVOID, offset: u32, value: u32) -> HRESULT>;
+pub type HDV_PCI_READ_INTERCEPTED_MEMORY = Option<
+    unsafe extern "system" fn(
+        ctx: PVOID,
+        bar: HDV_PCI_BAR_SELECTOR,
+        offset: u64,
+        length: u64,
+        value: *mut u8,
+    ) -> HRESULT,
+>;
+pub type HDV_PCI_WRITE_INTERCEPTED_MEMORY = Option<
+    unsafe extern "system" fn(
+        ctx: PVOID,
+        bar: HDV_PCI_BAR_SELECTOR,
+        offset: u64,
+        length: u64,
+        value: *const u8,
+    ) -> HRESULT,
+>;
+
+/// The device interface vtable passed to [`HdvCreateDeviceInstance`].
+#[repr(C)]
+pub struct HDV_PCI_DEVICE_INTERFACE {
+    pub Version: HDV_PCI_INTERFACE_VERSION,
+    pub Initialize: HDV_PCI_DEVICE_INITIALIZE,
+    pub Teardown: HDV_PCI_DEVICE_TEARDOWN,
+    pub SetConfiguration: HDV_PCI_DEVICE_SET_CONFIGURATION,
+    pub GetDetails: HDV_PCI_DEVICE_GET_DETAILS,
+    pub Start: HDV_PCI_DEVICE_START,
+    pub Stop: HDV_PCI_DEVICE_STOP,
+    pub ReadConfigSpace: HDV_PCI_READ_CONFIG_SPACE,
+    pub WriteConfigSpace: HDV_PCI_WRITE_CONFIG_SPACE,
+    pub ReadInterceptedMemory: HDV_PCI_READ_INTERCEPTED_MEMORY,
+    pub WriteInterceptedMemory: HDV_PCI_WRITE_INTERCEPTED_MEMORY,
+}
+
+#[link(name = "vmdevicehost", kind = "raw-dylib")]
+unsafe extern "system" {
+    pub fn HdvProxyDeviceHost(
+        computeSystem: HCS_SYSTEM,
+        deviceHostIUnknown: PVOID,
+        targetProcessId: u32,
+        ipcSectionHandle: *mut u64,
+    ) -> HRESULT;
+
+    pub fn HdvInitializeDeviceHostForProxy(
+        context: PVOID,
+        deviceHostSupport: PVOID,
+        deviceHostHandle: *mut HDV_HOST,
+    ) -> HRESULT;
+
+    pub fn HdvTeardownDeviceHost(deviceHostHandle: HDV_HOST) -> HRESULT;
+
+    pub fn HdvCreateDeviceInstance(
+        deviceHostHandle: HDV_HOST,
+        deviceType: HDV_DEVICE_TYPE,
+        deviceClassId: *const GUID,
+        deviceInstanceId: *const GUID,
+        deviceInterface: *const c_void,
+        deviceContext: PVOID,
+        deviceHandle: *mut HDV_DEVICE,
+    ) -> HRESULT;
+
+    pub fn HdvReadGuestMemory(
+        requestor: HDV_DEVICE,
+        guestPhysicalAddress: u64,
+        byteCount: u32,
+        buffer: *mut u8,
+    ) -> HRESULT;
+
+    pub fn HdvWriteGuestMemory(
+        requestor: HDV_DEVICE,
+        guestPhysicalAddress: u64,
+        byteCount: u32,
+        buffer: *const u8,
+    ) -> HRESULT;
+
+    pub fn HdvCreateGuestMemoryAperture(
+        requestor: HDV_DEVICE,
+        guestPhysicalAddress: u64,
+        byteCount: u32,
+        writeProtected: BOOL,
+        mappedAddress: *mut PVOID,
+    ) -> HRESULT;
+
+    pub fn HdvDestroyGuestMemoryAperture(requestor: HDV_DEVICE, mappedAddress: PVOID) -> HRESULT;
+
+    pub fn HdvDeliverGuestInterrupt(
+        requestor: HDV_DEVICE,
+        msiAddress: u64,
+        msiData: u32,
+    ) -> HRESULT;
+}

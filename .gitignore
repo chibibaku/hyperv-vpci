@@ -1,0 +1,19 @@
+/target
+/dist/*.exe
+
+!/test/efi/
+/test/VirtualPCI EFI Test/
+/test/*.vhd
+/test/*.vhdx
+/test/*.vhd.sparse
+/test/*.raw
+/test/*.RESULT.TXT
+
+*.log
+*.dmp
+*.etl
+.env
+.env.*
+!.env.example
+
+AGENTS.md

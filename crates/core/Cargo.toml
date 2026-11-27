@@ -1,0 +1,13 @@
+[package]
+name = "vpci-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+hcs-sys = { path = "vendor/hcs-sys" }
+hdv = { path = "vendor/hdv" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"] }
+wmi = { version = "0.18.4", default-features = false }
